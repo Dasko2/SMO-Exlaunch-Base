@@ -16,7 +16,7 @@
 #include "rs/util.hpp"
 #include "file_redirection.h"
 #include "stage_warp.h"
-#include "smo_double/entry.hpp"   // <-- mod « Lune à double tranchant »
+#include "entry.hpp"   // <-- mod « Lune à double tranchant »
 
 #define IMGUI_ENABLED true
 
