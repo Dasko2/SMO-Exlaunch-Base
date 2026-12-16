@@ -1,0 +1,12 @@
+# sd:/smo_double/config.txt — lu au démarrage du jeu. Une ligne = un réglage.
+prix.faible = 50
+prix.moyen = 100
+prix.eleve = 200
+# Prix d'un élément précis (l'emporte sur le palier) :
+# prix.capture.yoshi = 300
+# prix.mouvement.saut_simple = 120
+# Limites des malus :
+malus.max_eleves = 3
+malus.max_total = 8
+# Menu debug (ZL + ZR + Croix Bas, 1 s) : 0 pour le désactiver
+debug = 1
