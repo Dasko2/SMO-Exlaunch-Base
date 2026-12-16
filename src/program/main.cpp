@@ -86,7 +86,12 @@ extern "C" void exl_main(void *x0, void *x1) {
         return false;
     });
 
+    // Logger réseau : uniquement si une IP est fournie à la compilation
+    // (cmake -DLOGGER_IP=192.168.x.x). Sans IP, on ne touche pas au réseau
+    // pour ne pas bloquer le démarrage du jeu.
+#ifdef LOGGER_IP
     Logger::instance().init(LOGGER_IP, 3080);
+#endif
 
     runCodePatches();
 
