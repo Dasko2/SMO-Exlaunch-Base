@@ -16,9 +16,11 @@
 #include "rs/util.hpp"
 #include "file_redirection.h"
 #include "stage_warp.h"
+#include "smo_double/entry.hpp"   // <-- mod « Lune à double tranchant »
 
 #define IMGUI_ENABLED true
 
+// Fenêtres de debug de la base : conservées mais NON affichées (voir exl_main).
 void drawDebugWindow() {
     HakoniwaSequence *gameSeq = (HakoniwaSequence *) GameSystemFunction::getGameSystem()->mCurSequence;
 
@@ -97,13 +99,20 @@ extern "C" void exl_main(void *x0, void *x1) {
     // General Hooks
     PlayerHelper::installHooks();
 
+    // Mod « Lune à double tranchant » : verrous, bonus, détection des Lunes
+    sd::install();
+
     // ImGui Hooks
 #if IMGUI_ENABLED
     nvnImGui::InstallHooks();
 
-    nvnImGui::addDrawFunc(drawDebugWindow);
-    nvnImGui::addDrawFunc(drawFpsWindow);
-    nvnImGui::addDrawFunc(drawStageWarpWindow);
+    // Le mod dessine ses roues, sa boutique et son menu debug ici.
+    nvnImGui::addDrawFunc(sd::drawFrame);
+
+    // Fenêtres de debug de la base, désactivées pour ne pas gêner le jeu :
+    // nvnImGui::addDrawFunc(drawDebugWindow);
+    // nvnImGui::addDrawFunc(drawFpsWindow);
+    // nvnImGui::addDrawFunc(drawStageWarpWindow);
 #endif
 }
 
