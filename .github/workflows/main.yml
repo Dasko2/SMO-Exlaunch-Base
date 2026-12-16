@@ -12,6 +12,8 @@ jobs:
     env:
       DEVKITPRO: /opt/devkitpro
       DEVKITA64: /opt/devkitpro/devkitA64
+      # GCC 15 est plus strict que le compilateur pour lequel la base a été écrite.
+      CXXFLAGS: -fpermissive -Wno-template-body -Wno-deprecated-declarations -Wno-error
 
     steps:
       - name: Outils de base
@@ -24,21 +26,87 @@ jobs:
         with:
           submodules: recursive
 
+      # La base a été écrite sous Windows/macOS (majuscules/minuscules ignorées) ;
+      # sous Linux, "al/Library/audio/..." ne trouve pas "al/Library/Audio/...".
+      # On crée des en-têtes de redirection pour chaque include dont la casse est fausse.
+      - name: Corriger la casse des includes
+        run: |
+          python3 - <<'PY'
+          import os, re
+          roots = ["libs", "libs/imgui", "libs/sead", "libs/NintendoSDK", "libs/NintendoSDK/nn",
+                   "libs/NintendoSDK/nvn", "libs/NintendoSDK/nvnTool", "src", "src/lib",
+                   "src/program", "imgui"]
+          roots = [r for r in roots if os.path.isdir(r)]
+          index = {}
+          for r in roots:
+              for dp, dn, fn in os.walk(r):
+                  for f in fn:
+                      p = os.path.join(dp, f)
+                      index.setdefault((r, os.path.relpath(p, r).lower()), os.path.abspath(p))
+          pat = re.compile(r'#\s*include\s*["<]([^">]+)[">]')
+          exts = (".h", ".hpp", ".cpp", ".c", ".inc", ".hh")
+          made = 0
+          for top in ("src", "libs"):
+              for dp, dn, fn in os.walk(top):
+                  for f in fn:
+                      if not f.endswith(exts):
+                          continue
+                      path = os.path.join(dp, f)
+                      try:
+                          txt = open(path, errors="ignore").read()
+                      except OSError:
+                          continue
+                      for inc in pat.findall(txt):
+                          if os.path.exists(os.path.join(dp, inc)) or any(os.path.exists(os.path.join(r, inc)) for r in roots):
+                              continue
+                          real = None
+                          for r in roots:
+                              real = index.get((r, inc.lower()))
+                              if real:
+                                  break
+                          if not real:
+                              continue
+                          shim = os.path.join("libs", inc)
+                          if os.path.exists(shim):
+                              continue
+                          os.makedirs(os.path.dirname(shim), exist_ok=True)
+                          open(shim, "w").write('#pragma once\n#include "%s"\n' % real)
+                          made += 1
+          print("en-têtes de redirection créés :", made)
+          PY
+
       - name: Compilation
         run: |
-          set -e
+          set +e
           if [ -f CMakeLists.txt ]; then
             echo ">> Projet CMake (exlaunch-cmake)"
             TC=""
             [ -f cmake/toolchain.cmake ] && TC="-DCMAKE_TOOLCHAIN_FILE=cmake/toolchain.cmake"
             cmake -S . -B build -G Ninja $TC
-            cmake --build build -j"$(nproc)"
+            cmake --build build -j"$(nproc)" -- -k 0 2>&1 | tee build.log
+            RC=${PIPESTATUS[0]}
           elif [ -f Makefile ]; then
-            echo ">> Projet Makefile (style Starlight / LunaKit)"
-            make -j"$(nproc)"
+            make -j"$(nproc)" 2>&1 | tee build.log
+            RC=${PIPESTATUS[0]}
           else
-            echo "Aucun CMakeLists.txt ni Makefile à la racine du dépôt." && exit 1
+            echo "Aucun CMakeLists.txt ni Makefile à la racine du dépôt." | tee build.log
+            RC=1
           fi
+          # Résumé court des erreurs (plus facile à me coller que le log complet)
+          grep -E "error|Error|FAILED|undefined reference" build.log | grep -v "Wno-" | head -n 80 > erreurs.txt || true
+          echo "=== ERREURS ==="
+          cat erreurs.txt
+          exit $RC
+
+      - name: Envoyer les logs (même en cas d'échec)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs_compilation
+          path: |
+            build.log
+            erreurs.txt
+          if-no-files-found: ignore
 
       - name: Rassembler les fichiers pour la carte SD
         run: |
