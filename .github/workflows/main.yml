@@ -6,45 +6,60 @@ on:
 
 jobs:
   build:
-    # Plus de conteneur Docker Hub (erreur 429 Too Many Requests) :
-    # devkitPro est installé directement sur la machine avec dkp-pacman.
     runs-on: ubuntu-latest
     env:
-      DEVKITPRO: /opt/devkitpro
-      DEVKITA64: /opt/devkitpro/devkitA64
+      IMG: devkitpro/devkita64:latest
+      # Optionnel : secrets Docker Hub (évite l'erreur 429). Voir les explications.
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
     steps:
-      - name: Outils de base
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y git cmake ninja-build python3 python3-pip zip wget
-          pip3 install keystone-engine lz4 --break-system-packages || pip3 install keystone-engine lz4
-
-      - name: Installer devkitPro (devkitA64 + libnx)
-        run: |
-          export DEBIAN_FRONTEND=noninteractive
-          for i in 1 2 3; do
-            wget -q https://apt.devkitpro.org/install-devkitpro-pacman -O install-devkitpro-pacman && break
-            echo "Téléchargement échoué, nouvel essai ($i/3)"; sleep 10
-          done
-          chmod +x ./install-devkitpro-pacman
-          yes | sudo -E ./install-devkitpro-pacman || true
-          for i in 1 2 3; do
-            sudo dkp-pacman -Sy --noconfirm switch-dev general-tools && break
-            echo "Installation échouée, nouvel essai ($i/3)"; sleep 15
-          done
-          ls /opt/devkitpro
-          /opt/devkitpro/devkitA64/bin/aarch64-none-elf-g++ --version | head -n1
-
       - uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      # La base a été écrite sous Windows/macOS (majuscules/minuscules ignorées) ;
-      # sous Linux, "al/Library/audio/..." ne trouve pas "al/Library/Audio/...".
-      # On crée des en-têtes de redirection pour chaque include dont la casse est fausse.
-      - name: Corriger la casse des includes
+      - name: Connexion Docker Hub (si les secrets existent)
+        if: env.DOCKERHUB_TOKEN != ''
+        run: echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+
+      # Docker Hub limite les téléchargements (erreur 429) : on réessaie plusieurs fois,
+      # et on bascule sur le miroir de Google si Docker Hub refuse.
+      - name: Télécharger l'image devkitPro
         run: |
+          pull_ok=0
+          for i in 1 2 3 4 5 6; do
+            if docker pull "$IMG"; then pull_ok=1; break; fi
+            echo ">> Docker Hub a échoué (essai $i/6), tentative via le miroir Google"
+            if docker pull "mirror.gcr.io/$IMG"; then
+              docker tag "mirror.gcr.io/$IMG" "$IMG"
+              pull_ok=1
+              break
+            fi
+            echo ">> Pause de $((i * 30)) s avant de réessayer"
+            sleep $((i * 30))
+          done
+          [ "$pull_ok" = 1 ] || { echo "Impossible de télécharger l'image devkitPro"; exit 1; }
+
+      # Toute la compilation se fait dans le conteneur devkitPro.
+      - name: Compilation (dans le conteneur devkitPro)
+        run: |
+          docker run --rm -i \
+            -v "$GITHUB_WORKSPACE":/work -w /work \
+            -e DEVKITPRO=/opt/devkitpro \
+            -e DEVKITA64=/opt/devkitpro/devkitA64 \
+            -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+            "$IMG" bash -s <<'EOS'
+          set +e
+          trap 'chown -R "$HOST_UID:$HOST_GID" /work' EXIT
+
+          apt-get update
+          apt-get install -y git cmake ninja-build python3 python3-pip zip
+          pip3 install keystone-engine lz4 --break-system-packages || true
+          git config --global --add safe.directory /work
+
+          # La base a été écrite sous Windows/macOS (majuscules/minuscules ignorées) ;
+          # sous Linux, "al/Library/audio/..." ne trouve pas "al/Library/Audio/...".
+          # On crée des en-têtes de redirection pour chaque include dont la casse est fausse.
           python3 - <<'PY'
           import os, re
           roots = ["libs", "libs/imgui", "libs/sead", "libs/NintendoSDK", "libs/NintendoSDK/nn",
@@ -89,9 +104,6 @@ jobs:
           print("en-têtes de redirection créés :", made)
           PY
 
-      - name: Compilation
-        run: |
-          set +e
           if [ -f CMakeLists.txt ]; then
             echo ">> Projet CMake (exlaunch-cmake)"
             TC=""
@@ -106,24 +118,17 @@ jobs:
             echo "Aucun CMakeLists.txt ni Makefile à la racine du dépôt." | tee build.log
             RC=1
           fi
-          # Résumé court des erreurs (plus facile à me coller que le log complet)
+
+          # Résumé court des erreurs (plus facile à coller que le log complet)
           grep -E "error|Error|FAILED|undefined reference" build.log | grep -v "Wno-" | head -n 80 > erreurs.txt || true
           echo "=== ERREURS ==="
           cat erreurs.txt
-          exit $RC
 
-      - name: Envoyer les logs (même en cas d'échec)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: logs_compilation
-          path: |
-            build.log
-            erreurs.txt
-          if-no-files-found: ignore
+          if [ "$RC" != 0 ]; then
+            exit "$RC"
+          fi
 
-      - name: Rassembler les fichiers pour la carte SD
-        run: |
+          # Fichiers pour la carte SD
           set -e
           OUT=out/atmosphere/contents/0100000000010000/exefs
           mkdir -p "$OUT" out/smo_double
@@ -135,7 +140,18 @@ jobs:
           cp "$SUB" "$OUT/subsdk9"
           [ -n "$NPDM" ] && cp "$NPDM" "$OUT/main.npdm" || echo "ATTENTION : pas de main.npdm trouvé"
           [ -f config.txt ] && cp config.txt out/smo_double/config.txt
-          cd out && zip -r ../smo_double_sd.zip .
+          (cd out && zip -r ../smo_double_sd.zip .)
+          EOS
+
+      - name: Envoyer les logs (même en cas d'échec)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs_compilation
+          path: |
+            build.log
+            erreurs.txt
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:
