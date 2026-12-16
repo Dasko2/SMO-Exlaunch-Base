@@ -1,0 +1,61 @@
+name: Build SMO double mod
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkita64:latest
+    env:
+      DEVKITPRO: /opt/devkitpro
+      DEVKITA64: /opt/devkitpro/devkitA64
+
+    steps:
+      - name: Outils de base
+        run: |
+          apt-get update
+          apt-get install -y git cmake ninja-build python3 python3-pip zip
+          pip3 install keystone-engine lz4 --break-system-packages || true
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Compilation
+        run: |
+          set -e
+          if [ -f CMakeLists.txt ]; then
+            echo ">> Projet CMake (exlaunch-cmake)"
+            TC=""
+            [ -f cmake/toolchain.cmake ] && TC="-DCMAKE_TOOLCHAIN_FILE=cmake/toolchain.cmake"
+            cmake -S . -B build -G Ninja $TC
+            cmake --build build -j"$(nproc)"
+          elif [ -f Makefile ]; then
+            echo ">> Projet Makefile (style Starlight / LunaKit)"
+            make -j"$(nproc)"
+          else
+            echo "Aucun CMakeLists.txt ni Makefile à la racine du dépôt." && exit 1
+          fi
+
+      - name: Rassembler les fichiers pour la carte SD
+        run: |
+          set -e
+          OUT=out/atmosphere/contents/0100000000010000/exefs
+          mkdir -p "$OUT" out/smo_double
+          SUB=$(find . -type f -name 'subsdk9*' -not -path './out/*' -not -path './.git/*' | head -n1)
+          NPDM=$(find . -type f -name 'main.npdm' -not -path './out/*' -not -path './.git/*' | head -n1)
+          echo "subsdk9 : $SUB"
+          echo "main.npdm : $NPDM"
+          [ -n "$SUB" ] || { echo "subsdk9 introuvable"; exit 1; }
+          cp "$SUB" "$OUT/subsdk9"
+          [ -n "$NPDM" ] && cp "$NPDM" "$OUT/main.npdm" || echo "ATTENTION : pas de main.npdm trouvé"
+          [ -f config.txt ] && cp config.txt out/smo_double/config.txt
+          cd out && zip -r ../smo_double_sd.zip .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smo_double_sd
+          path: smo_double_sd.zip
