@@ -8,7 +8,8 @@
 namespace exl::patch {
 
     namespace impl {
-        inline util::TypedStorage<const util::RwPages> s_Storage;
+        /* Non-const : GCC 15 refuse std::construct_at sur un objet const. */
+        inline util::TypedStorage<util::RwPages> s_Storage;
 
         inline const util::RwPages& GetRwPages() { return util::GetReference(s_Storage); }
 
