@@ -1,6 +1,8 @@
 #pragma once
 // Accès au jeu. Toute fonction dont l'offset vaut 0 retombe sur une valeur neutre.
+#include <cstring>
 #include "lib.hpp"
+#include <game/StageScene/StageScene.h>
 #include "data.hpp"
 #include "offsets.hpp"
 namespace sd::game {
@@ -14,7 +16,34 @@ template <typename F> inline F fn(uintptr_t o) {
 inline void bind(void* scene) {
   ctx.scene = scene;
   if (auto f = fn<void* (*)(void*)>(off::GetHolder)) ctx.holder = f(scene);
+  else {
+    // GameDataHolderAccessor = un seul pointeur (GameDataHolder*) : on le copie tel quel
+    auto* st = reinterpret_cast<StageScene*>(scene);
+    void* h = nullptr;
+    memcpy(&h, &st->mHolder, sizeof(h));
+    ctx.holder = h;
+  }
   if (auto f = fn<void* (*)(void*)>(off::GetPlayer)) ctx.player = f(scene);
+}
+inline void unbind(void* scene) { if (ctx.scene == scene) ctx = Ctx{}; }   // scène détruite : plus de pointeur périmé
+inline bool inScene() { return ctx.scene != nullptr; }
+inline bool paused() {
+  auto f = fn<bool (*)(void*)>(off::IsPause);
+  return f && ctx.scene && f(ctx.scene);
+}
+// Menu pause du jeu : curseur réel de la liste (Continuer, Jouer en duo, Mode d'emploi, Sauvegarder, Options)
+struct PauseList { bool main; int cur; int count; };   // main = liste principale affichée
+inline PauseList pauseList() {
+  PauseList r{false, 0, 0};
+  auto* st = reinterpret_cast<StageScene*>(ctx.scene);
+  if (!st || !paused()) return r;
+  auto* pm = st->mStatePauseMenu;
+  auto* sp = pm ? pm->mSelectParts : nullptr;
+  if (!sp) return r;
+  r.cur = sp->mCursorItemIdx; r.count = sp->mMaxSelectParts;
+  bool optionOpen = pm->mStateOption && !pm->mStateOption->isDead();
+  r.main = sp->mRootLayout && sp->mRootLayout->mIsAlive && !optionOpen && r.count >= 2 && r.count <= 10 && r.cur >= 0 && r.cur < r.count;
+  return r;
 }
 inline int coins() { auto f = fn<int (*)(void*)>(off::GetCoins); return (f && ctx.holder) ? f(ctx.holder) : 0; }
 inline void addCoinsRaw(int n) {
@@ -22,7 +51,12 @@ inline void addCoinsRaw(int n) {
   if (!f || !ctx.holder) return;
   raw = true; f(ctx.holder, n); raw = false;
 }
-inline bool spendCoins(int n) { if (coins() < n) return false; addCoinsRaw(-n); return true; }
+inline bool spendCoins(int n) {
+  if (coins() < n) return false;
+  if (auto f = fn<void (*)(void*, int)>(off::SubCoins)) { if (ctx.holder) f(ctx.holder, n); return true; }
+  addCoinsRaw(-n);
+  return true;
+}
 inline bool scripted() {
   auto d = fn<bool (*)(void*)>(off::IsDemoActive);
   auto b = fn<bool (*)(void*)>(off::IsBossBattle);
@@ -30,7 +64,7 @@ inline bool scripted() {
 }
 inline bool hasControl() {
   auto f = fn<bool (*)(void*)>(off::PlayerHasControl);
-  return ctx.player && (!f || f(ctx.player)) && !scripted();
+  return ctx.player && (!f || f(ctx.player)) && !scripted() && !paused();
 }
 inline bool onGround() {
   auto f = fn<bool (*)(void*)>(off::PlayerOnGround);
@@ -44,10 +78,10 @@ inline const char* classOf(void* sensor) {
 }
 struct MoonInfo { u32 id; bool multi; bool shop; };
 inline MoonInfo classify(const void* s) {
-  static u32 fallback = 1;
+  // id = 0 : identifiant inconnu (offset ShineGetId à 0) ; core::onMoon ne déduplique alors pas par identifiant
   auto id = fn<int (*)(const void*)>(off::ShineGetId);
   auto mu = fn<bool (*)(const void*)>(off::ShineIsMulti);
   auto sh = fn<bool (*)(const void*)>(off::ShineIsShopBuy);
-  return {id ? (u32)id(s) : fallback++, mu && mu(s), sh && sh(s)};
+  return {id ? (u32)id(s) : 0u, mu && mu(s), sh && sh(s)};
 }
 }  // namespace sd::game

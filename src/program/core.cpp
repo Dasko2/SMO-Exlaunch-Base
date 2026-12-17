@@ -8,6 +8,9 @@ namespace {
 Save g;
 Config c;
 bool animOn = false;
+float holdOff = 0.f;           // attente avant les roues, le temps que la cinématique de Lune se termine
+float sinceMoon = 99.f;        // secondes depuis la dernière Lune enregistrée
+constexpr float kMoonDemoDelay = 7.f;
 constexpr const char* kSavePath = "sd:/smo_double/save.bin";
 constexpr u32 kMagic = 0x534D4F44, kVersion = 3;
 
@@ -113,9 +116,14 @@ int lostCount() { return popcount(g.lost); }
 bool locked(int i) { return isLost(i) && !game::scripted(); }
 
 void onMoon(u32 id, bool multi, bool shop) {
-  for (int i = 0; i < g.nProcessed && i < 256; ++i) if (g.processed[i] == id) return;  // une Lune ne tire jamais deux fois
-  g.processed[g.nProcessed % 256] = id;
-  if (g.nProcessed < 0xFFFF) ++g.nProcessed;
+  if (sinceMoon < 3.f) return;   // la fonction du jeu peut être appelée plusieurs fois pour une même Lune
+  if (id) {                      // identifiant connu : une Lune ne tire jamais deux fois
+    for (int i = 0; i < g.nProcessed && i < 256; ++i) if (g.processed[i] == id) return;
+    g.processed[g.nProcessed % 256] = id;
+    if (g.nProcessed < 0xFFFF) ++g.nProcessed;
+  }
+  sinceMoon = 0.f;
+  holdOff = kMoonDemoDelay;
   ++g.moonsTotal;
   if (!shop && g.queueN < 16) g.queue[g.queueN++] = multi ? 3 : 1;  // Crazy Cap : aucun tirage
   persist();
@@ -123,14 +131,18 @@ void onMoon(u32 id, bool multi, bool shop) {
 bool takeBatch(Batch& out) {
   int k = game::kingdom();
   if (k >= 0 && k < 32) g.kingdoms |= 1u << k;
-  if (!g.queueN || animOn || !game::hasControl()) return false;
+  if (!g.queueN || animOn || holdOff > 0.f || !game::hasControl()) return false;
   out.n = g.queue[0];
   memmove(g.queue, g.queue + 1, 15); --g.queueN;
   for (int i = 0; i < out.n; ++i) drawOne(out.r[i]);   // l'un après l'autre, mêmes filtres
   persist();                                           // tiré et sauvegardé avant l'animation
   return true;
 }
-void tickTimers(float dt) { if (g.starTime > 0.f) g.starTime -= dt; }
+void tickTimers(float dt) {
+  if (g.starTime > 0.f) g.starTime -= dt;
+  if (sinceMoon < 99.f) sinceMoon += dt;
+  if (holdOff > 0.f) holdOff -= dt;
+}
 int price(int item) { int p = c.price(item); return g.coupon ? p / 2 : p; }
 bool buy(int item) {
   if (!isLost(item)) return false;

@@ -8,5 +8,5 @@ prix.eleve = 200
 # Limites des malus :
 malus.max_eleves = 3
 malus.max_total = 8
-# Menu debug (ZL + ZR + Croix Bas, 1 s) : 0 pour le désactiver
+# Menu debug (entrée sous « Options » dans le menu pause) : 0 pour le désactiver
 debug = 1

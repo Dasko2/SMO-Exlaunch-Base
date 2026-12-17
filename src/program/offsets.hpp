@@ -1,34 +1,38 @@
 #pragma once
 // ============================================================================
-// OFFSETS SMO 1.0.0 (main.nso) — À REMPLIR. 0 = hook désactivé / fonction absente.
-// Je n'ai pas la carte des symboles ici : prends-les dans ta map (Ghidra/OdysseyDecomp).
+// OFFSETS SMO 1.0.0 (main.nso). 0 = hook désactivé / fonction absente.
+// Lot 1 : les offsets ci-dessous viennent de la table des fonctions d'OdysseyDecomp
+// (même base que celle de sead::system::Print = 0xB59E28). Les autres restent à 0.
 // ============================================================================
 #include <cstdint>
 namespace sd::off {
 // Fonctions appelées par le mod
-constexpr uintptr_t GetHolder = 0;        // void* (void* scene)             -> GameDataHolder
-constexpr uintptr_t GetPlayer = 0;        // void* (void* scene)             -> acteur Mario
-constexpr uintptr_t GetCoins = 0;         // int   (void* holder)
-constexpr uintptr_t AddCoins = 0;         // void  (void* holder, int n)     (aussi hookée : Double gain)
-constexpr uintptr_t PlayerHasControl = 0; // bool  (void* player)            Mario a repris la main
-constexpr uintptr_t PlayerOnGround = 0;   // bool  (void* player)
-constexpr uintptr_t IsDemoActive = 0;     // bool  (void* scene)             cinématique / séquence scriptée
-constexpr uintptr_t IsBossBattle = 0;     // bool  (void* holder)
-constexpr uintptr_t GetWorldId = 0;       // int   (void* holder)            royaume courant (voir data.hpp)
-constexpr uintptr_t PlaySe = 0;           // void  (void* scene, const char*) son « tic » (optionnel)
-constexpr uintptr_t ActorClassOfSensor = 0; // const char* (void* sensor)
+constexpr uintptr_t GetHolder = 0;               // inutile : le holder est lu dans StageScene::mHolder (game_api.hpp)
+constexpr uintptr_t GetPlayer = 0x4d2d48;        // rs::getPlayerActor(al::Scene const*)                    -> acteur Mario
+constexpr uintptr_t GetCoins = 0x529c24;         // GameDataFunction::getCoinNum(GameDataHolderAccessor)
+constexpr uintptr_t AddCoins = 0x529c10;         // GameDataFunction::addCoin(GameDataHolderWriter, int)   (aussi hookée : Double gain)
+constexpr uintptr_t SubCoins = 0x529c18;         // GameDataFunction::subCoin(GameDataHolderWriter, int)   (dépenses de la boutique)
+constexpr uintptr_t IsPause = 0x4ccae4;          // StageScene::isPause() const                             menu pause ouvert
+constexpr uintptr_t PlayerHasControl = 0;        // bool  (void* player)
+constexpr uintptr_t PlayerOnGround = 0;          // bool  (void* player)
+constexpr uintptr_t IsDemoActive = 0x5508ec;     // rs::isActiveDemo(al::Scene const*)                      cinématique en cours
+constexpr uintptr_t IsBossBattle = 0;            // bool  (void* holder)
+constexpr uintptr_t GetWorldId = 0;              // int   (void* holder)   à faire au lot 2 (voir data.hpp)
+constexpr uintptr_t PlaySe = 0;                  // void  (void* scene, const char*)
+constexpr uintptr_t ActorClassOfSensor = 0;      // const char* (void* sensor)
 // Lecture des infos d'une Lune obtenue
-constexpr uintptr_t ShineGetId = 0;       // int  (const void* shineInfo)
-constexpr uintptr_t ShineIsMulti = 0;     // bool (const void* shineInfo)    Multi-Lune
-constexpr uintptr_t ShineIsShopBuy = 0;   // bool (const void* shineInfo)    Lune achetée chez Crazy Cap
+constexpr uintptr_t ShineGetId = 0;              // int  (const void* shineInfo)
+constexpr uintptr_t ShineIsMulti = 0;            // bool (const void* shineInfo)    Multi-Lune
+constexpr uintptr_t ShineIsShopBuy = 0;          // bool (const void* shineInfo)    Lune achetée chez Crazy Cap
 // Hooks
-constexpr uintptr_t HookStageSceneControl = 0; // void (void* scene)
-constexpr uintptr_t HookMoonGet = 0;           // void (void* holder, const void* shineInfo)
-constexpr uintptr_t HookCaptureStart = 0;      // bool (void* hackKeeper, void* sensor) : démarre une capture
-constexpr uintptr_t HookDamage = 0;            // u64  (void* self, a, b, c)       dégâts subis par Mario
-constexpr uintptr_t HookMaxLife = 0;           // int  (void* self)
-constexpr uintptr_t HookGroundSpeed = 0;       // float(void* self)
-constexpr uintptr_t HookJumpPower = 0;         // float(void* self)               vitesse initiale du saut
+constexpr uintptr_t HookStageSceneControl = 0x4cc348; // StageScene::control()
+constexpr uintptr_t HookStageSceneDtor = 0x4c85f8;    // StageScene::~StageScene() (D0) : on oublie la scène détruite
+constexpr uintptr_t HookMoonGet = 0x52896c;           // GameDataFunction::setGotShine(GameDataHolderWriter, ShineInfo const*)
+constexpr uintptr_t HookCaptureStart = 0;             // bool (void* hackKeeper, void* sensor)
+constexpr uintptr_t HookDamage = 0;                   // u64  (void* self, a, b, c)
+constexpr uintptr_t HookMaxLife = 0;                  // int  (void* self)
+constexpr uintptr_t HookGroundSpeed = 0;              // float(void* self)
+constexpr uintptr_t HookJumpPower = 0;                // float(void* self)
 }  // namespace sd::off
 
 // Portes des mouvements : bool f(void* self) qui renvoie « le mouvement peut démarrer ».

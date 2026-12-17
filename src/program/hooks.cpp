@@ -31,6 +31,8 @@ HOOK_DEFINE_TRAMPOLINE(MoonGet) {
   }
 };
 HOOK_DEFINE_TRAMPOLINE(SceneControl) { static void Callback(void* scene) { Orig(scene); game::bind(scene); } };
+// --- scène détruite : on oublie ses pointeurs (évite d'appeler le jeu avec une scène qui n'existe plus)
+HOOK_DEFINE_TRAMPOLINE(SceneDtor) { static void Callback(void* self) { game::unbind(self); Orig(self); } };
 
 // --- pièces : Double gain (x2 sur les gains normaux, pas sur nos ajouts bruts ni les dépenses)
 HOOK_DEFINE_TRAMPOLINE(AddCoinsHook) {
@@ -64,6 +66,7 @@ void installAll() {
   if (HookCaptureStart) CaptureGate::InstallAtOffset(HookCaptureStart);
   if (HookMoonGet) MoonGet::InstallAtOffset(HookMoonGet);
   if (HookStageSceneControl) SceneControl::InstallAtOffset(HookStageSceneControl);
+  if (HookStageSceneDtor) SceneDtor::InstallAtOffset(HookStageSceneDtor);
   if (AddCoins) AddCoinsHook::InstallAtOffset(AddCoins);
   if (HookDamage) DamageHook::InstallAtOffset(HookDamage);
   if (HookMaxLife) MaxLifeHook::InstallAtOffset(HookMaxLife);
