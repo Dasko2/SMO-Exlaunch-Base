@@ -3,6 +3,7 @@
 #include <cstring>
 #include "lib.hpp"
 #include <game/StageScene/StageScene.h>
+#include <al/Library/LiveActor/LiveActor.h>
 #include "data.hpp"
 #include "offsets.hpp"
 namespace sd::game {
@@ -72,9 +73,24 @@ inline bool onGround() {
 }
 inline int kingdom() { auto f = fn<int (*)(void*)>(off::GetWorldId); return (f && ctx.holder) ? f(ctx.holder) : -1; }
 inline void playTick() { if (auto f = fn<void (*)(void*, const char*)>(off::PlaySe)) if (ctx.scene) f(ctx.scene, "Tick"); }
-inline const char* classOf(void* sensor) {
-  auto f = fn<const char* (*)(void*)>(off::ActorClassOfSensor);
-  return (f && sensor) ? f(sensor) : nullptr;
+inline const char* classOf(void* sensor) {   // nom de l'acteur qui possède le capteur (ex. « Kuribo »)
+  auto f = fn<void* (*)(const void*)>(off::GetSensorHost);
+  if (!f || !sensor) return nullptr;
+  auto* a = static_cast<al::LiveActor*>(f(sensor));
+  return a ? a->mActorName : nullptr;
+}
+// Un élément n'est tiré au sort que si le mod sait réellement le verrouiller
+inline bool implemented(int id) {
+  switch (id) {
+#define X(slug, offset) case I_##slug: return offset != 0;
+    SD_MOVE_GATES(X)
+#undef X
+    case I_capture: return off::HookCaptureStart != 0;
+    default: break;
+  }
+  if (kItems[id].kind != K_Capture || !off::HookCaptureStart || !off::GetSensorHost) return false;
+  for (const auto& c : kCaptureClasses) if (c.item == id) return true;
+  return false;
 }
 struct MoonInfo { u32 id; bool multi; bool shop; };
 inline MoonInfo classify(const void* s) {

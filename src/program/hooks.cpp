@@ -1,4 +1,5 @@
 #include <cmath>
+#include <initializer_list>
 #include <cstring>
 #include "core.hpp"
 #include "game_api.hpp"
@@ -7,18 +8,19 @@
 namespace sd::hooks {
 // --- portes des mouvements verrouillables (un hook par mouvement, offsets dans offsets.hpp)
 #define X(slug, offset) \
-  HOOK_DEFINE_TRAMPOLINE(Gate_##slug) { static bool Callback(void* self) { if (core::locked(I_##slug)) return false; return Orig(self); } };
+  HOOK_DEFINE_TRAMPOLINE(Gate_##slug) { static bool Callback(void* self, u64 a) { if (core::locked(I_##slug)) return false; return Orig(self, a); } };
 SD_MOVE_GATES(X)
 #undef X
 
-// --- captures : on ne bloque que le DÉMARRAGE ; une capture en cours n'est jamais interrompue
+// --- captures : on ne bloque que le DÉMARRAGE (startHack) ; une capture en cours n'est jamais interrompue
 HOOK_DEFINE_TRAMPOLINE(CaptureGate) {
-  static bool Callback(void* keeper, void* sensor) {
-    if (core::locked(I_capture)) return false;
-    if (const char* cls = game::classOf(sensor))
-      for (const auto& c : kCaptureClasses)
-        if (!strcmp(c.cls, cls) && core::locked(c.item)) return false;
-    return Orig(keeper, sensor);
+  static void Callback(void* keeper, void* s1, void* s2, void* actor) {
+    if (core::locked(I_capture)) return;
+    for (void* s : {s1, s2})
+      if (const char* cls = game::classOf(s))
+        for (const auto& c : kCaptureClasses)
+          if (!strcmp(c.cls, cls) && core::locked(c.item)) return;
+    Orig(keeper, s1, s2, actor);
   }
 };
 
@@ -42,21 +44,15 @@ HOOK_DEFINE_TRAMPOLINE(AddCoinsHook) {
   }
 };
 
-// --- invulnérabilité : animation des roues et Étoile (20 s)
-HOOK_DEFINE_TRAMPOLINE(DamageHook) {
-  static u64 Callback(void* self, u64 a, u64 b, u64 c) {
-    if (core::invulnerable()) return 0;
-    return Orig(self, a, b, c);
-  }
-};
+// --- invulnérabilité : animation de la roue et Étoile (20 s)
+HOOK_DEFINE_TRAMPOLINE(DamageHook) { static void Callback(void* holder) { if (core::invulnerable()) return; Orig(holder); } };
 
 // --- bonus à vie
 HOOK_DEFINE_TRAMPOLINE(MaxLifeHook) { static int Callback(void* s) { return Orig(s) + core::save().heart; } };
 HOOK_DEFINE_TRAMPOLINE(SpeedHook) { static float Callback(void* s) { return Orig(s) * (1.f + 0.10f * core::save().turbo); } };
-HOOK_DEFINE_TRAMPOLINE(JumpHook) {
-  // +8 % de hauteur par niveau. Si l'offset vise une vitesse initiale, la hauteur varie avec v² : on prend la racine.
-  static float Callback(void* s) { return Orig(s) * sqrtf(1.f + 0.08f * core::save().springs); }
-};
+// +8 % de hauteur par niveau ; la hauteur varie avec v² : on prend la racine.
+HOOK_DEFINE_TRAMPOLINE(JumpMinHook) { static float Callback(void* s) { return Orig(s) * sqrtf(1.f + 0.08f * core::save().springs); } };
+HOOK_DEFINE_TRAMPOLINE(JumpMaxHook) { static float Callback(void* s) { return Orig(s) * sqrtf(1.f + 0.08f * core::save().springs); } };
 
 void installAll() {
   using namespace off;
@@ -71,6 +67,7 @@ void installAll() {
   if (HookDamage) DamageHook::InstallAtOffset(HookDamage);
   if (HookMaxLife) MaxLifeHook::InstallAtOffset(HookMaxLife);
   if (HookGroundSpeed) SpeedHook::InstallAtOffset(HookGroundSpeed);
-  if (HookJumpPower) JumpHook::InstallAtOffset(HookJumpPower);
+  if (HookJumpPowerMin) JumpMinHook::InstallAtOffset(HookJumpPowerMin);
+  if (HookJumpPowerMax) JumpMaxHook::InstallAtOffset(HookJumpPowerMax);
 }
 }  // namespace sd::hooks

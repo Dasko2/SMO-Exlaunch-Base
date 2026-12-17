@@ -8,7 +8,7 @@ enum Tier : u8 { T_Faible, T_Moyen, T_Eleve, TierCount };
 enum Kind : u8 { K_Move, K_Capture };
 
 constexpr int kTierWeight[TierCount] = {50, 35, 15};
-constexpr int kTierDefaultPrice[TierCount] = {50, 100, 200};
+constexpr int kTierDefaultPrice[TierCount] = {300, 800, 2000};
 constexpr const char* kTierName[TierCount] = {"Faible", "Moyen", "Élevé"};
 
 // Royaumes (indices) : 0 Chapeau, 1 Cascade, 2 Sable, 3 Lac, 4 Forêt, 5 Nuages,

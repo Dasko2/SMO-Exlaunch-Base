@@ -54,6 +54,7 @@ void applyBonus(DrawResult& r) {
   }
 }
 bool itemEligible(int i, int tier, int highActive) {
+  if (!game::implemented(i)) return false;                          // pas de verrou connu : jamais tiré
   if ((g.lost >> i) & 1) return false;                              // jamais un malus déjà actif
   if (kItems[i].tier != tier) return false;
   int k = kItems[i].kingdom;
