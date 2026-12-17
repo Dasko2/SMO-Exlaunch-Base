@@ -132,13 +132,18 @@ jobs:
           set -e
           OUT=out/atmosphere/contents/0100000000010000/exefs
           mkdir -p "$OUT" out/smo_double
-          SUB=$(find . -type f -name 'subsdk9*' -not -path './out/*' -not -path './.git/*' | head -n1)
-          NPDM=$(find . -type f -name 'main.npdm' -not -path './out/*' -not -path './.git/*' | head -n1)
-          echo "subsdk9 : $SUB"
-          echo "main.npdm : $NPDM"
-          [ -n "$SUB" ] || { echo "subsdk9 introuvable"; exit 1; }
+          # CMake produit build/subsdk9 (le vrai fichier NSO) et build/main.npdm.
+          # Attention : build/ contient aussi subsdk9.elf, subsdk9.json, subsdk9.specs...
+          # qu'il ne faut surtout pas copier à la place du NSO.
+          SUB=build/subsdk9
+          NPDM=build/main.npdm
+          ls -l build/subsdk9* build/main.npdm
+          [ -f "$SUB" ] || { echo "build/subsdk9 introuvable"; exit 1; }
+          [ -f "$NPDM" ] || { echo "build/main.npdm introuvable"; exit 1; }
+          # Un vrai NSO commence par les 4 octets "NSO0"
+          [ "$(head -c4 "$SUB")" = "NSO0" ] || { echo "build/subsdk9 n'est pas un NSO valide"; exit 1; }
           cp "$SUB" "$OUT/subsdk9"
-          [ -n "$NPDM" ] && cp "$NPDM" "$OUT/main.npdm" || echo "ATTENTION : pas de main.npdm trouvé"
+          cp "$NPDM" "$OUT/main.npdm"
           [ -f config.txt ] && cp config.txt out/smo_double/config.txt
           (cd out && zip -r ../smo_double_sd.zip .)
           EOS
