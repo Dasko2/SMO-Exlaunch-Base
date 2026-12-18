@@ -141,6 +141,7 @@ bool takeBatch(Batch& out) {
 }
 void tickTimers(float dt) {
   if (g.starTime > 0.f) g.starTime -= dt;
+  if (game::rescueT > 0.f) game::rescueT -= dt;
   if (sinceMoon < 99.f) sinceMoon += dt;
   if (holdOff > 0.f) holdOff -= dt;
 }
@@ -156,5 +157,5 @@ bool buy(int item) {
 void restoreFree(int item) { g.lost &= ~(1ULL << item); persist(); }
 void restoreAll() { g.lost = 0; persist(); }
 void setAnimActive(bool on) { animOn = on; }
-bool invulnerable() { return animOn || g.starTime > 0.f; }
+bool invulnerable() { return animOn || g.starTime > 0.f || game::rescueT > 0.f; }
 }  // namespace sd::core

@@ -450,6 +450,28 @@ void pauseEntry(int count) {
   }
 }
 
+// Bulle de retour (nage verrouillée) : Mario est ramené au dernier point sûr
+void rescueBubble() {
+  if (game::rescueT <= 0.f) return;
+  ImGuiIO& io = ImGui::GetIO();
+  ImDrawList* dl = ImGui::GetBackgroundDrawList();
+  const float k = K(), W = io.DisplaySize.x, H = io.DisplaySize.y;
+  const float a = game::rescueT > 0.8f ? 1.f : game::rescueT / 0.8f;     // fondu de sortie
+  const int A = (int)(255 * a);
+  const ImVec2 c(W * .5f, H * .42f);
+  const float r = (92.f + 5.f * sinf(game::rescueT * 6.f)) * k;
+  dl->AddCircleFilled(c, r, IM_COL32(120, 200, 255, (int)(70 * a)), 48);
+  dl->AddCircleFilled(c, r * .8f, IM_COL32(170, 225, 255, (int)(40 * a)), 48);
+  dl->AddCircle(c, r, IM_COL32(230, 245, 255, (int)(200 * a)), 48, 4.f * k);
+  dl->PathArcTo(ImVec2(c.x, c.y), r * .78f, PI * 1.12f, PI * 1.45f, 12);
+  dl->PathStroke(IM_COL32(255, 255, 255, (int)(210 * a)), 0, 7.f * k);
+  dl->AddCircleFilled(ImVec2(c.x + r * .45f, c.y + r * .35f), 6.f * k, IM_COL32(255, 255, 255, (int)(160 * a)), 12);
+  const char* t1 = "Nage verrouillée";
+  const char* t2 = "Retour au dernier point";
+  text(dl, 38.f * k, ImVec2(c.x - textW(38.f * k, t1) * .5f, c.y + r + 18.f * k), IM_COL32(255, 255, 255, A), t1);
+  text(dl, 26.f * k, ImVec2(c.x - textW(26.f * k, t2) * .5f, c.y + r + 64.f * k), IM_COL32(255, 235, 140, A), t2);
+}
+
 void banner() {
   if (!lostCount()) return;
   ImGuiIO& io = ImGui::GetIO();
@@ -511,7 +533,7 @@ void draw() {
   else if (mode == Mode::Debug) debugMenu(pressed);
   else {
     if (listUp) pauseEntry(pl.count);
-    if (!anim && !paused) banner();
+    if (!anim && !paused) { banner(); rescueBubble(); }
   }
 
   // masquage des touches : tant qu'un menu est ouvert, puis jusqu'au relâchement des touches (évite que le jeu reçoive le B de fermeture)

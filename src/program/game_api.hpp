@@ -82,6 +82,9 @@ inline const char* classOf(void* sensor) {   // nom de l'acteur qui possède le 
 // Un élément n'est tiré au sort que si le mod sait réellement le verrouiller
 inline bool implemented(int id) {
   switch (id) {
+    case I_saut_simple: case I_salto_arriere: case I_saut_longueur: return off::HookInputJump != 0;
+    case I_triple_saut: return off::HookContinuousJump != 0;
+    case I_nage: return off::HookInWater != 0 && off::SafePointGet != 0 && off::SetTrans != 0;
 #define X(slug, offset) case I_##slug: return offset != 0;
     SD_MOVE_GATES(X)
 #undef X
@@ -91,6 +94,28 @@ inline bool implemented(int id) {
   if (kItems[id].kind != K_Capture || !off::HookCaptureStart || !off::GetSensorHost) return false;
   for (const auto& c : kCaptureClasses) if (c.item == id) return true;
   return false;
+}
+// --- nage verrouillée : retour au dernier point sûr (comme la bulle du mode assisté)
+inline float rescueT = 0.f;          // > 0 : une bulle de retour vient d'avoir lieu (invulnérable, affichage)
+inline bool rescuePending = false;
+inline void* safePoint() {
+  if (!ctx.player) return nullptr;
+  void* p = *reinterpret_cast<void**>(reinterpret_cast<char*>(ctx.player) + off::PlayerSafePointField);
+  auto valid = fn<bool (*)(const void*)>(off::SafePointIsValid);
+  return (p && (!valid || valid(p))) ? p : nullptr;
+}
+inline bool requestRescue() { if (!safePoint()) return false; rescuePending = true; return true; }   // faux : pas de point sûr, Mario nage normalement
+inline void tickRescue() {
+  if (!rescuePending) return;
+  rescuePending = false;
+  void* sp = safePoint();
+  auto get = fn<const void* (*)(const void*)>(off::SafePointGet);
+  auto set = fn<void (*)(void*, const void*)>(off::SetTrans);
+  auto zero = fn<void (*)(void*)>(off::SetVelocityZero);
+  if (!sp || !get || !set) return;
+  set(ctx.player, get(sp));
+  if (zero) zero(ctx.player);
+  rescueT = 2.2f;
 }
 struct MoonInfo { u32 id; bool multi; bool shop; };
 inline MoonInfo classify(const void* s) {

@@ -34,15 +34,24 @@ constexpr uintptr_t HookMaxLife = 0x528690;          // GameDataFunction::getPla
 constexpr uintptr_t HookGroundSpeed = 0x43d044;      // PlayerConst::getNormalMaxSpeed() const
 constexpr uintptr_t HookJumpPowerMin = 0x43d44c;     // PlayerConst::getJumpPowerMin() const
 constexpr uintptr_t HookJumpPowerMax = 0x43d454;     // PlayerConst::getJumpPowerMax() const
+// Entrées / états de Mario
+constexpr uintptr_t HookInputJump = 0x44c728;        // PlayerInput::isTriggerJump() const : saut simple, salto arrière, saut en longueur
+constexpr uintptr_t InputHoldSquat = 0x44d2a4;       // PlayerInput::isHoldSquat() const
+constexpr uintptr_t InputIsMove = 0x44c3bc;          // PlayerInput::isMove() const
+constexpr uintptr_t HookContinuousJump = 0x43e26c;   // PlayerContinuousJump::countUp(Vector3f const&) : compteur du triple saut
+constexpr uintptr_t HookInWater = 0x459cac;          // PlayerJudgeInWater::judge() const : Mario entre dans l'eau (nage)
+constexpr uintptr_t SafePointIsValid = 0x460c90;     // PlayerRecoverySafetyPoint::isValid() const
+constexpr uintptr_t SafePointGet = 0x460d48;         // PlayerRecoverySafetyPoint::getSafetyPoint() const -> Vector3f const&
+constexpr uintptr_t SetTrans = 0x8ee364;             // al::setTrans(LiveActor*, Vector3f const&)
+constexpr uintptr_t SetVelocityZero = 0x8e2c68;      // al::setVelocityZero(LiveActor*)
+constexpr uintptr_t PlayerSafePointField = 0x270;    // PlayerActorHakoniwa::mRecoverySafetyPoint
 }  // namespace sd::off
 
-// Portes des mouvements : fonctions de PlayerInput / PlayerJudge qui renvoient « le mouvement peut démarrer ».
-// Un hook par mouvement ; 0 = pas de porte trouvée (le mouvement n'est alors jamais tiré au sort comme malus).
-//   roulade PlayerInput::isTriggerRolling | accroupissement ::isHoldSquat | lancer_tournoyant ::isTriggerSpinCap
-//   saut_simple ::isTriggerJump | charge_sol ::isTriggerHipDrop | lancer_cappy ::isTriggerAction
-//   saut_mural PlayerJudgeWallCatch::judge
+// Portes des mouvements : fonctions qui renvoient « le mouvement peut démarrer ». 0 = pas de porte (jamais tiré au sort).
+// Gérés à part dans hooks.cpp : saut_simple / salto_arriere / saut_longueur (HookInputJump), triple_saut (HookContinuousJump),
+// nage (HookInWater : retour au dernier point sûr).
 #define SD_MOVE_GATES(X) \
-  X(roulade, 0x44c888) X(salto_arriere, 0) X(lancer_haut, 0) X(lancer_bas, 0) X(accroupissement, 0x44d2a4) \
-  X(accroche_rebord, 0) X(saut_longueur, 0) X(salto_lateral, 0) X(triple_saut, 0) \
-  X(lancer_tournoyant, 0x44cddc) X(plongeon, 0) X(nage, 0) X(escalade_poteau, 0) X(saut_simple, 0x44c728) \
-  X(saut_mural, 0x45c060) X(rebond_cappy, 0) X(charge_sol, 0x44c7ac) X(lancer_cappy, 0x44c6ec)
+  X(roulade, 0x44c888) X(lancer_haut, 0) X(lancer_bas, 0) X(accroupissement, 0x44d2a4) \
+  X(accroche_rebord, 0x45c060) X(salto_lateral, 0x43f0c4) X(lancer_tournoyant, 0x44cddc) \
+  X(plongeon, 0x44c7e8) X(escalade_poteau, 0x45a8b0) X(saut_mural, 0x45d3f4) \
+  X(rebond_cappy, 0x458c84) X(charge_sol, 0x44c7ac) X(lancer_cappy, 0x44c6ec)

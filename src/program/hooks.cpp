@@ -12,6 +12,34 @@ namespace sd::hooks {
 SD_MOVE_GATES(X)
 #undef X
 
+// --- saut : un seul hook sur PlayerInput::isTriggerJump (saut simple, salto arrière = accroupi immobile, saut en longueur = accroupi en mouvement)
+HOOK_DEFINE_TRAMPOLINE(JumpGate) {
+  static bool Callback(void* self, u64 a) {
+    if (core::locked(I_saut_simple)) return false;
+    auto squat = game::fn<bool (*)(void*)>(off::InputHoldSquat);
+    auto move = game::fn<bool (*)(void*)>(off::InputIsMove);
+    if (squat && move && squat(self)) {
+      if (core::locked(move(self) ? I_saut_longueur : I_salto_arriere)) return false;
+    }
+    return Orig(self, a);
+  }
+};
+// --- triple saut : le compteur de sauts enchaînés ne dépasse pas 1 (double saut seulement)
+HOOK_DEFINE_TRAMPOLINE(TripleGate) {
+  static void Callback(void* self, const void* dir) {
+    Orig(self, dir);
+    if (core::locked(I_triple_saut)) { auto& c = *reinterpret_cast<u32*>(reinterpret_cast<char*>(self) + 8); if (c > 1) c = 1; }
+  }
+};
+// --- nage : l'entrée dans l'eau est refusée, Mario revient au dernier point sûr (voir game::tickRescue)
+HOOK_DEFINE_TRAMPOLINE(SwimGate) {
+  static bool Callback(void* self) {
+    bool r = Orig(self);
+    if (r && core::locked(I_nage) && game::requestRescue()) return false;
+    return r;
+  }
+};
+
 // --- captures : on ne bloque que le DÉMARRAGE (startHack) ; une capture en cours n'est jamais interrompue
 HOOK_DEFINE_TRAMPOLINE(CaptureGate) {
   static void Callback(void* keeper, void* s1, void* s2, void* actor) {
@@ -32,7 +60,7 @@ HOOK_DEFINE_TRAMPOLINE(MoonGet) {
     core::onMoon(m.id, m.multi, m.shop);
   }
 };
-HOOK_DEFINE_TRAMPOLINE(SceneControl) { static void Callback(void* scene) { Orig(scene); game::bind(scene); } };
+HOOK_DEFINE_TRAMPOLINE(SceneControl) { static void Callback(void* scene) { Orig(scene); game::bind(scene); game::tickRescue(); } };
 // --- scène détruite : on oublie ses pointeurs (évite d'appeler le jeu avec une scène qui n'existe plus)
 HOOK_DEFINE_TRAMPOLINE(SceneDtor) { static void Callback(void* self) { game::unbind(self); Orig(self); } };
 
@@ -59,6 +87,9 @@ void installAll() {
 #define X(slug, offset) if (offset) Gate_##slug::InstallAtOffset(offset);
   SD_MOVE_GATES(X)
 #undef X
+  if (HookInputJump) JumpGate::InstallAtOffset(HookInputJump);
+  if (HookContinuousJump) TripleGate::InstallAtOffset(HookContinuousJump);
+  if (HookInWater) SwimGate::InstallAtOffset(HookInWater);
   if (HookCaptureStart) CaptureGate::InstallAtOffset(HookCaptureStart);
   if (HookMoonGet) MoonGet::InstallAtOffset(HookMoonGet);
   if (HookStageSceneControl) SceneControl::InstallAtOffset(HookStageSceneControl);
